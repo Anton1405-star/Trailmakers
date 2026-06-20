@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#0a0a14;color:#fff;font-family:'Segoe UI',sans-serif;overflow:hidden;user-select:none;}
+#app{display:flex;height:100vh;width:100vw;}
+#sidebar{width:215px;background:#16213e;border-right:2px solid #0f3460;display:flex;flex-direction:column;flex-shrink:0;z-index:10;}
+#sidebar h2{padding:10px 14px;font-size:13px;color:#e94560;border-bottom:1px solid #0f3460;letter-spacing:1px;text-transform:uppercase;}
+#parts-list{flex:1;overflow-y:auto;padding:6px;}
+.cat-label{font-size:10px;color:#e94560;padding:6px 4px 3px;letter-spacing:1px;font-weight:700;}
+.part-btn{width:100%;margin-bottom:3px;padding:6px 8px;background:#0f3460;border:2px solid transparent;border-radius:7px;color:#fff;cursor:pointer;text-align:left;font-size:11.5px;display:flex;align-items:center;gap:7px;}
+.part-btn:hover{background:#1a4a7a;border-color:#e94560;}
+.part-btn.active{border-color:#e94560;background:#1a4a7a;}
+.part-icon{font-size:15px;width:18px;text-align:center;flex-shrink:0;}
+.part-name{font-weight:700;font-size:11.5px;}
+.part-desc{font-size:9.5px;color:#aaa;}
+#actions{padding:8px;border-top:1px solid #0f3460;display:flex;flex-direction:column;gap:5px;}
+.action-btn{padding:8px;border:none;border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;width:100%;}
+.action-btn:hover{opacity:0.85;}
+#btn-test{background:#e94560;color:#fff;}
+#btn-build{background:#0f3460;color:#fff;border:2px solid #e94560;}
+#btn-clear{background:#333;color:#fff;}
+#btn-save{background:#27ae60;color:#fff;}
+#btn-load{background:#2980b9;color:#fff;}
+.rot-row{display:flex;gap:5px;}
+.rot-row button{flex:1;padding:7px;background:#555;color:#fff;}
+#main{flex:1;position:relative;overflow:hidden;}
+canvas{display:block;}
+#hud{position:absolute;top:10px;left:10px;background:rgba(0,0,0,0.65);padding:8px 13px;border-radius:10px;font-size:12px;line-height:1.85;border:1px solid rgba(255,255,255,0.1);pointer-events:none;}
+#mode-badge{position:absolute;top:10px;right:10px;padding:7px 16px;border-radius:20px;font-weight:900;font-size:13px;letter-spacing:1px;pointer-events:none;}
+.badge-build{background:#0f3460;border:2px solid #e94560;color:#e94560;}
+.badge-test{background:#e94560;color:#fff;}
+#msg{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);background:rgba(233,69,96,0.92);padding:8px 22px;border-radius:20px;font-size:13px;font-weight:700;display:none;pointer-events:none;white-space:nowrap;}
+#speedbox{position:absolute;bottom:10px;right:10px;background:rgba(0,0,0,0.65);padding:7px 13px;border-radius:10px;font-size:12px;border:1px solid rgba(255,255,255,0.1);display:none;pointer-events:none;}
+#saves-modal{display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#16213e;border:2px solid #e94560;border-radius:14px;padding:20px;min-width:300px;z-index:100;}
+#saves-modal h3{color:#e94560;margin-bottom:12px;font-size:15px;}
+#saves-list{max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;}
+.save-item{display:flex;justify-content:space-between;align-items:center;background:#0f3460;border-radius:8px;padding:8px 12px;font-size:13px;}
+.save-item button{background:#e94560;border:none;color:#fff;border-radius:5px;padding:4px 10px;cursor:pointer;font-size:11px;}
+#modal-close{margin-top:12px;width:100%;padding:8px;background:#333;border:none;color:#fff;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700;}
+#supabase-status{font-size:10px;padding:4px 10px;text-align:center;border-top:1px solid #0f3460;color:#aaa;}
+#loading{position:absolute;inset:0;background:#0a0a14;display:flex;align-items:center;justify-content:center;flex-direction:column;z-index:200;}
+#loading .spin{width:40px;height:40px;border:4px solid #333;border-top-color:#e94560;border-radius:50%;animation:spin 0.8s linear infinite;margin-bottom:14px;}
+@keyframes spin{to{transform:rotate(360deg);}}
+::-webkit-scrollbar{width:6px;} ::-webkit-scrollbar-thumb{background:#0f3460;border-radius:3px;}
+</style>
+</head>
+<body>
+<div id="loading"><div class="spin"></div><div>Loading 3D engine...</div></div>
+<div id="app">
+<div id="sidebar">
+  <h2>🔧 Parts (50)</h2>
+  <div id="parts-list"></div>
+  <div id="actions">
+    <div class="rot-row">
+      <button class="action-btn" id="btn-rotL">↺ Rotate</button>
+      <button class="action-btn" id="btn-rotR">↻ Rotate</button>
+    </div>
+    <button class="action-btn" id="btn-test">▶ TEST DRIVE</button>
+    <button class="action-btn" id="btn-build">🔧 BUILD MODE</button>
+    <button class="action-btn" id="btn-save">☁️ SAVE BUILD</button>
+    <button class="action-btn" id="btn-load">📂 LOAD BUILDS</button>
+    <button class="action-btn" id="btn-clear">🗑️ CLEAR ALL</button>
+  </div>
+  <div id="supabase-status">⏳ Connecting to Supabase...</div>
+</div>
+<div id="main">
+  <canvas id="c"></canvas>
+  <div id="hud"></div>
+  <div id="mode-badge" class="badge-build">BUILD MODE</div>
+  <div id="msg"></div>
+  <div id="speedbox">🚀 <span id="spd">0</span> km/h</div>
+</div>
+<div id="saves-modal">
+  <h3>☁️ Cloud Saves</h3>
+  <div id="saves-list"></div>
+  <button id="modal-close">Close</button>
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+<script>
+// ── SUPABASE ─────────────────────────────────────────────────────
+const SB_URL='https://kylxomdqaayofisjyrfg.supabase.co';
+const SB_KEY='sb_publishable_AsWJlZn_cpZHSCvFHqPdkQ_7tsiQYm8';
+const sbHdr={'Content-Type':'application/json','apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY};
+async function sbSave(name,parts){const r=await fetch(`${SB_URL}/rest/v1/builds3d`,{method:'POST',headers:{...sbHdr,'Prefer':'return=representation'},body:JSON.stringify({name,parts})});return r.ok;}
+async function sbList(){const r=await fetch(`${SB_URL}/rest/v1/builds3d?select=id,name,created_at,parts&order=created_at.desc&limit=20`,{headers:sbHdr});return r.ok?r.json():[];}
+async function sbDelete(id){await fetch(`${SB_URL}/rest/v1/builds3d?id=eq.${id}`,{method:'DELETE',headers:sbHdr});}
+async function checkSupabase(){
+  try{const r=await fetch(`${SB_URL}/rest/v1/builds3d?limit=1`,{headers:sbHdr});
+    const el=document.getElementById('supabase-status');
+    if(r.ok){el.textContent='✅ Supabase connected';el.style.color='#2ecc71';}
+    else{el.textContent='⚠️ Run SQL setup (see chat)';el.style.color='#f39c12';}
+  }catch(e){document.getElementById('supabase-status').textContent='❌ Supabase error';}
+}
+checkSupabase();
+
+// ── SETUP ────────────────────────────────────────────────────────
+const mainDiv=document.getElementById('main');
+const canvas=document.getElementById('c');
+let W=mainDiv.offsetWidth, H=mainDiv.offsetHeight;
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(58, W/H, 0.1, 1000);
+camera.position.set(8,8,8);
+const renderer=new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setSize(W,H);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+
+const hemi=new THREE.HemisphereLight(0xbcd9ff,0x3a4a2a,0.65);
+scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff0d8,1.25);
+sun.position.set(50,70,30);
+sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-90; sun.shadow.camera.right=90;
+sun.shadow.camera.top=90; sun.shadow.camera.bottom=-90;
+sun.shadow.camera.near=1; sun.shadow.camera.far=220;
+sun.shadow.bias=-0.0015;
+scene.add(sun);
+scene.add(new THREE.AmbientLight(0x404060,0.3));
+
+// ── TERRAIN (improved noise, multi-octave) ─────────────────────────
+function fbmNoise(x,z){
+  let v=0, amp=1, freq=1, sum=0;
+  const octaves=[[0.015,6],[0.04,2.4],[0.09,1.1],[0.22,0.4]];
+  for(const [f,a] of octaves){ v+=Math.sin(x*f+1.7)*Math.cos(z*f*1.3-0.5)*a; sum+=a; }
+  return v;
+}
+function noise2D(x,z){ return fbmNoise(x,z)*1.0; }
+
+const TERRAIN_SIZE=320, TERRAIN_SEG=160;
+const terrainGeo=new THREE.PlaneGeometry(TERRAIN_SIZE,TERRAIN_SIZE,TERRAIN_SEG,TERRAIN_SEG);
+terrainGeo.rotateX(-Math.PI/2);
+const posAttr=terrainGeo.attributes.position;
+const colors=new Float32Array(posAttr.count*3);
+const WATER_LEVEL=-0.6;
+for(let i=0;i<posAttr.count;i++){
+  const x=posAttr.getX(i), z=posAttr.getZ(i);
+  let y=noise2D(x,z);
+  // flatten spawn area
+  const d=Math.hypot(x,z);
+  if(d<10) y*= d/10;
+  posAttr.setY(i,y);
+  // vertex colors by height/slope
+  let r,g,b;
+  if(y<WATER_LEVEL+0.15){ r=0.76;g=0.70;b=0.48; } // sand near water
+  else if(y<2.2){ r=0.22;g=0.42;b=0.16; } // grass
+  else if(y<4.5){ r=0.35;g=0.32;b=0.22; } // dirt/rock
+  else { r=0.85;g=0.87;b=0.9; } // snow peaks
+  colors[i*3]=r; colors[i*3+1]=g; colors[i*3+2]=b;
+}
+terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors,3));
+terrainGeo.computeVertexNormals();
+const terrainMat=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.95, metalness:0.0});
+const terrainMesh=new THREE.Mesh(terrainGeo, terrainMat);
+terrainMesh.receiveShadow=true;
+scene.add(terrainMesh);
+function terrainHeight(x,z){
+  const y=noise2D(x,z);
+  const d=Math.hypot(x,z);
+  return d<10 ? y*(d/10) : y;
+}
+
+// Water plane
+const waterGeo=new THREE.PlaneGeometry(TERRAIN_SIZE*1.4,TERRAIN_SIZE*1.4,1,1);
+waterGeo.rotateX(-Math.PI/2);
+const waterMat=new THREE.MeshStandardMaterial({color:0x1f6fa3, transparent:true, opacity:0.75, roughness:0.15, metalness:0.3});
+const waterMesh=new THREE.Mesh(waterGeo, waterMat);
+waterMesh.position.y=WATER_LEVEL;
+scene.add(waterMesh);
+
+// Sky gradient sphere
+const skyGeo=new THREE.SphereGeometry(400,32,16);
+const skyMat=new THREE.ShaderMaterial({
+  uniforms:{topColor:{value:new THREE.Color(0x3f7fd0)},botColor:{value:new THREE.Color(0xd8ecff)}},
+  vertexShader:`varying vec3 vWorldPos; void main(){vec4 wp=modelMatrix*vec4(position,1.0); vWorldPos=wp.xyz; gl_Position=projectionMatrix*viewMatrix*wp;}`,
+  fragmentShader:`varying vec3 vWorldPos; uniform vec3 topColor; uniform vec3 botColor; void main(){float h=pow(max(normalize(vWorldPos).y,0.0),0.55); gl_FragColor=vec4(mix(botColor,topColor,h),1.0);}`,
+  side:THREE.BackSide
+});
+scene.add(new THREE.Mesh(skyGeo, skyMat));
+scene.fog=new THREE.FogExp2(0xbcd8ee, 0.0085);
+
+// Props
+function addProp(x,z,type){
+  const y=terrainHeight(x,z);
+  if(y<WATER_LEVEL+0.1) return;
+  if(type==='tree'){
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.22,1.3,6), new THREE.MeshStandardMaterial({color:0x6b4226,roughness:0.9}));
+    trunk.position.set(x,y+0.65,z); trunk.castShadow=true;
+    const leaves=new THREE.Mesh(new THREE.ConeGeometry(0.95,2.1,7), new THREE.MeshStandardMaterial({color:0x2d6a2d, flatShading:true,roughness:0.85}));
+    leaves.position.set(x,y+2.1,z); leaves.castShadow=true;
+    scene.add(trunk,leaves);
+  } else {
+    const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(0.35+Math.random()*0.45), new THREE.MeshStandardMaterial({color:0x808080, flatShading:true,roughness:0.95}));
+    rock.position.set(x,y+0.3,z); rock.rotation.set(Math.random(),Math.random(),Math.random());
+    rock.castShadow=true; rock.receiveShadow=true;
+    scene.add(rock);
+  }
+}
+for(let i=0;i<90;i++){
+  const x=(Math.random()-0.5)*TERRAIN_SIZE*0.85;
+  const z=(Math.random()-0.5)*TERRAIN_SIZE*0.85;
+  if(Math.hypot(x,z)<9) continue;
+  addProp(x,z, Math.random()>0.45?'tree':'rock');
+}
+
+// ── PHYSICS ──────────────────────────────────────────────────────
+let world=null;
+function createPhysicsWorld(){
+  world=new CANNON.World();
+  world.gravity.set(0,-9.82,0);
+  world.broadphase=new CANNON.NaiveBroadphase();
+  world.solver.iterations=10;
+  const segSize=TERRAIN_SIZE/TERRAIN_SEG;
+  const matrix=[];
+  for(let i=0;i<=TERRAIN_SEG;i++){
+    const row=[];
+    for(let j=0;j<=TERRAIN_SEG;j++){
+      const x=-TERRAIN_SIZE/2+j*segSize;
+      const z=-TERRAIN_SIZE/2+i*segSize;
+      row.push(terrainHeight(x,z));
+    }
+    matrix.push(row);
+  }
+  const hfShape=new CANNON.Heightfield(matrix,{elementSize:segSize});
+  const hfBody=new CANNON.Body({mass:0});
+  hfBody.addShape(hfShape);
+  hfBody.position.set(-TERRAIN_SIZE/2,0,-TERRAIN_SIZE/2);
+  hfBody.quaternion.setFromEuler(-Math.PI/2,0,0);
+  world.addBody(hfBody);
+}
+
+// ── 50 PARTS LIBRARY ─────────────────────────────────────────────
+// shape: 'box'|'wheel'|'cyl'|'cone'|'sphere'|'wedge'
+const PARTS=[
+// STRUCTURE (10)
+{id:'block1',name:'Block 1x1',icon:'🟦',color:0x3498db,size:[1,1,1],mass:5,desc:'Basic cube',cat:'Structure',shape:'box'},
+{id:'block2',name:'Block 2x1',icon:'🟦',color:0x2e86c1,size:[2,1,1],mass:9,desc:'Long block',cat:'Structure',shape:'box'},
+{id:'block3',name:'Block 1x2',icon:'🟦',color:0x2471a3,size:[1,2,1],mass:9,desc:'Tall block',cat:'Structure',shape:'box'},
+{id:'blocksm',name:'Small Block',icon:'🟩',color:0x2ecc71,size:[0.5,0.5,0.5],mass:1.5,desc:'Tiny cube',cat:'Structure',shape:'box'},
+{id:'blockbig',name:'Big Block',icon:'🟪',color:0x9b59b6,size:[2,2,2],mass:18,desc:'Huge block',cat:'Structure',shape:'box'},
+{id:'wedge',name:'Wedge',icon:'◣',color:0x5b6dcd,size:[1,1,1],mass:4,desc:'Angled ramp',cat:'Structure',shape:'wedge'},
+{id:'pillar',name:'Pillar',icon:'🗼',color:0x7f8c9b,size:[0.4,2,0.4],mass:4,desc:'Thin support',cat:'Structure',shape:'cyl'},
+{id:'plate',name:'Flat Plate',icon:'▭',color:0x607080,size:[2,0.15,2],mass:3,desc:'Flat panel',cat:'Structure',shape:'box'},
+{id:'beam',name:'Beam',icon:'➖',color:0x556677,size:[3,0.3,0.3],mass:4,desc:'Long beam',cat:'Structure',shape:'box'},
+{id:'sphere_s',name:'Sphere Block',icon:'⚪',color:0xaab2bd,size:[0.6,0.6],mass:3,desc:'Round block',cat:'Structure',shape:'sphere'},
+// COCKPITS (5)
+{id:'cockpit1',name:'Cockpit',icon:'🟡',color:0xf39c12,size:[1,0.8,1.4],mass:4,desc:'Standard seat',cat:'Cockpits',shape:'box'},
+{id:'cockpit_open',name:'Open Seat',icon:'🪑',color:0xd68910,size:[0.8,0.6,0.8],mass:2.5,desc:'Light seat',cat:'Cockpits',shape:'box'},
+{id:'cockpit_armored',name:'Armored Cabin',icon:'🛡️',color:0xb9770e,size:[1.4,1,1.4],mass:9,desc:'Heavy protected',cat:'Cockpits',shape:'box'},
+{id:'cockpit_glass',name:'Glass Canopy',icon:'🫧',color:0x85c1e9,size:[1,0.7,1.2],mass:2,desc:'See-through',cat:'Cockpits',shape:'dome'},
+{id:'cockpit_vr',name:'VR Pod',icon:'🎮',color:0xaf7ac5,size:[1,1,1],mass:3.5,desc:'Compact pod',cat:'Cockpits',shape:'sphere'},
+// WHEELS / MOVEMENT (8)
+{id:'wheel_sm',name:'Small Wheel',icon:'⚫',color:0x222222,size:[0.3,0.3],mass:1,desc:'Light wheel',cat:'Wheels',shape:'wheel'},
+{id:'wheel_md',name:'Wheel',icon:'⚫',color:0x222222,size:[0.4,0.4],mass:2,desc:'Standard wheel',cat:'Wheels',shape:'wheel'},
+{id:'wheel_lg',name:'Big Wheel',icon:'⚫',color:0x1a1a1a,size:[0.6,0.5],mass:3.5,desc:'Off-road wheel',cat:'Wheels',shape:'wheel'},
+{id:'wheel_mono',name:'Monster Wheel',icon:'⚫',color:0x111111,size:[0.85,0.65],mass:6,desc:'Huge traction',cat:'Wheels',shape:'wheel'},
+{id:'tracks',name:'Tank Tread',icon:'⬛',color:0x444444,size:[1.6,0.4,0.5],mass:8,desc:'Tracked movement',cat:'Wheels',shape:'box'},
+{id:'ski',name:'Ski',icon:'⛷️',color:0xe8e8e8,size:[1.2,0.1,0.4],mass:1.5,desc:'Snow glide',cat:'Wheels',shape:'box'},
+{id:'pontoon',name:'Pontoon',icon:'🛟',color:0xf1c40f,size:[1.5,0.4,0.5],mass:2,desc:'Floats on water',cat:'Wheels',shape:'cyl'},
+{id:'leg',name:'Walker Leg',icon:'🦿',color:0x95a5a6,size:[0.3,1.4,0.3],mass:3,desc:'Robotic leg',cat:'Wheels',shape:'cyl'},
+// POWER (8)
+{id:'engine_sm',name:'Small Engine',icon:'🔴',color:0xe74c3c,size:[0.6,0.5,0.8],mass:2.5,desc:'Light drive',cat:'Power',shape:'box'},
+{id:'engine_md',name:'Engine',icon:'🔴',color:0xc0392b,size:[0.8,0.6,1],mass:4,desc:'Standard drive [WASD]',cat:'Power',shape:'box'},
+{id:'engine_v8',name:'V8 Engine',icon:'🏎️',color:0xa93226,size:[1,0.8,1.3],mass:7,desc:'High power drive',cat:'Power',shape:'box'},
+{id:'booster_sm',name:'Small Booster',icon:'🟠',color:0xe67e22,size:[0.4,0.4,0.7],mass:1.5,desc:'Light thrust',cat:'Power',shape:'cyl'},
+{id:'booster_lg',name:'Jet Booster',icon:'🚀',color:0xd35400,size:[0.6,0.6,1.2],mass:4,desc:'Strong thrust [W]',cat:'Power',shape:'cyl'},
+{id:'fuel_sm',name:'Fuel Tank',icon:'🛢️',color:0x00acc1,size:[0.5,0.8,0.5],mass:3,desc:'Stores fuel',cat:'Power',shape:'cyl'},
+{id:'battery',name:'Battery',icon:'🔋',color:0x16a085,size:[0.6,0.5,0.4],mass:3,desc:'Electric power',cat:'Power',shape:'box'},
+{id:'solar',name:'Solar Panel',icon:'☀️',color:0x2c3e50,size:[1.4,0.08,0.8],mass:1.5,desc:'Passive power',cat:'Power',shape:'box'},
+// AERO (8)
+{id:'wing_sm',name:'Small Wing',icon:'🔷',color:0x5dade2,size:[1.2,0.12,0.6],mass:1,desc:'Light lift',cat:'Aero',shape:'box'},
+{id:'wing_lg',name:'Large Wing',icon:'🔷',color:0x3498db,size:[2.4,0.15,0.9],mass:2,desc:'Strong lift',cat:'Aero',shape:'box'},
+{id:'rudder',name:'Rudder',icon:'🔹',color:0x2980b9,size:[0.15,1,0.6],mass:1,desc:'Steers in air',cat:'Aero',shape:'box'},
+{id:'rotor',name:'Helicopter Rotor',icon:'🔁',color:0x1abc9c,size:[2.2,0.1,0.2],mass:2.5,desc:'Vertical lift [W]',cat:'Aero',shape:'box'},
+{id:'propeller',name:'Propeller',icon:'💠',color:0x26c6da,size:[1.4,0.1,0.2],mass:1.2,desc:'Forward thrust',cat:'Aero',shape:'box'},
+{id:'balloon',name:'Balloon',icon:'🎈',color:0xe91e63,size:[0.9,1.2],mass:0.4,desc:'Buoyant lift',cat:'Aero',shape:'sphere'},
+{id:'parachute',name:'Parachute',icon:'🪂',color:0xf4d03f,size:[1.5,0.1,1.5],mass:0.8,desc:'Slows falling',cat:'Aero',shape:'cone'},
+{id:'flap',name:'Flap',icon:'🔻',color:0x21618c,size:[0.8,0.1,0.4],mass:0.7,desc:'Control surface',cat:'Aero',shape:'box'},
+// WEAPONS (8)
+{id:'gun_mg',name:'Machine Gun',icon:'🔫',color:0x4a4a4a,size:[0.8,0.25,0.25],mass:2,desc:'Rapid fire [Space]',cat:'Weapons',shape:'box'},
+{id:'gun_cannon',name:'Cannon',icon:'💥',color:0x34495e,size:[1.2,0.4,0.4],mass:5,desc:'Heavy shell [Space]',cat:'Weapons',shape:'cyl'},
+{id:'gun_laser',name:'Laser Turret',icon:'🔴',color:0xe74c3c,size:[0.6,0.6,0.6],mass:3,desc:'Energy beam [Space]',cat:'Weapons',shape:'sphere'},
+{id:'rocket_pod',name:'Rocket Pod',icon:'🚀',color:0x922b21,size:[0.7,0.5,0.9],mass:3.5,desc:'Homing rockets',cat:'Weapons',shape:'box'},
+{id:'mine',name:'Mine Dropper',icon:'💣',color:0x1c2833,size:[0.5,0.3,0.5],mass:2,desc:'Drops explosives',cat:'Weapons',shape:'cyl'},
+{id:'shield',name:'Energy Shield',icon:'🛡️',color:0x3498db,size:[1,1,0.15],mass:1.5,desc:'Blocks damage',cat:'Weapons',shape:'box'},
+{id:'spike',name:'Spike Ram',icon:'🔺',color:0x7f8c8d,size:[0.6,0.4,0.6],mass:3,desc:'Melee damage',cat:'Weapons',shape:'cone'},
+{id:'flame',name:'Flamethrower',icon:'🔥',color:0xe67e22,size:[0.7,0.3,0.3],mass:2.5,desc:'Close-range fire',cat:'Weapons',shape:'cyl'},
+// DECORATIVE (3)
+{id:'light',name:'Headlight',icon:'💡',color:0xf9e79f,size:[0.25,0.25,0.15],mass:0.3,desc:'Light source',cat:'Decor',shape:'sphere'},
+{id:'flag',name:'Flag',icon:'🚩',color:0xe74c3c,size:[0.05,1,0.6],mass:0.3,desc:'Decoration',cat:'Decor',shape:'box'},
+{id:'antenna',name:'Antenna',icon:'📡',color:0xbdc3c7,size:[0.08,1.2,0.08],mass:0.4,desc:'Decoration',cat:'Decor',shape:'cyl'},
+];
+
+const CAT_ORDER=['Structure','Cockpits','Wheels','Power','Aero','Weapons','Decor'];
+const partsList=document.getElementById('parts-list');
+CAT_ORDER.forEach(cat=>{
+  const h=document.createElement('div'); h.className='cat-label'; h.textContent=cat.toUpperCase()+` (${PARTS.filter(p=>p.cat===cat).length})`;
+  partsList.appendChild(h);
+  PARTS.filter(p=>p.cat===cat).forEach(p=>{
+    const btn=document.createElement('button');
+    btn.className='part-btn'; btn.dataset.id=p.id;
+    btn.innerHTML=`<span class="part-icon">${p.icon}</span><div><div class="part-name">${p.name}</div><div class="part-desc">${p.desc}</div></div>`;
+    btn.onclick=()=>selectPart(p.id);
+    partsList.appendChild(btn);
+  });
+});
+
+let selectedPart=null, deleteMode=false, ghostMesh=null, ghostYaw=0;
+function selectPart(id){
+  selectedPart=PARTS.find(p=>p.id===id)||null;
+  deleteMode=false;
+  document.querySelectorAll('.part-btn').forEach(b=>b.classList.toggle('active',b.dataset.id===id));
+  rebuildGhost();
+}
+function rebuildGhost(){
+  if(ghostMesh){scene.remove(ghostMesh);ghostMesh=null;}
+  if(!selectedPart) return;
+  ghostMesh=makeVisualForPart(selectedPart,true);
+  scene.add(ghostMesh);
+}
+
+function makeVisualForPart(def,ghost=false){
+  const group=new THREE.Group();
+  const mat=new THREE.MeshStandardMaterial({color:def.color, transparent:ghost, opacity:ghost?0.45:1, roughness:0.55, metalness:0.15, emissive:def.shape==='sphere'&&def.id==='light'?def.color:0x000000, emissiveIntensity:def.id==='light'?0.6:0});
+  let mesh;
+  switch(def.shape){
+    case 'wheel': {
+      const geo=new THREE.CylinderGeometry(def.size[0],def.size[0],def.size[1],18);
+      mesh=new THREE.Mesh(geo,mat); mesh.rotation.z=Math.PI/2; break;
+    }
+    case 'cyl': {
+      const geo=new THREE.CylinderGeometry(def.size[0]/2,def.size[0]/2,def.size[1],12);
+      mesh=new THREE.Mesh(geo,mat); break;
+    }
+    case 'cone': {
+      const geo=new THREE.ConeGeometry(def.size[0]/2,def.size[1]||def.size[0],10);
+      mesh=new THREE.Mesh(geo,mat); break;
+    }
+    case 'sphere': {
+      const geo=new THREE.SphereGeometry(def.size[0]/2,14,12);
+      mesh=new THREE.Mesh(geo,mat); break;
+    }
+    case 'dome': {
+      const geo=new THREE.SphereGeometry(def.size[0]/2,14,12,0,Math.PI*2,0,Math.PI/2);
+      mesh=new THREE.Mesh(geo,mat); break;
+    }
+    case 'wedge': {
+      const geo=new THREE.BufferGeometry();
+      const w=def.size[0]/2,h=def.size[1]/2,d=def.size[2]/2;
+      const verts=new Float32Array([
+        -w,-h,-d,  w,-h,-d,  w,-h,d,  -w,-h,d, // bottom
+        -w,h,-d,   w,h,-d,                      // top back edge
+      ]);
+      const idx=[0,1,2, 0,2,3, 0,4,1, 1,4,5, 0,3,4, 3,2,4, 2,5,4, 2,1,5];
+      geo.setAttribute('position', new THREE.BufferAttribute(verts,3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      mesh=new THREE.Mesh(geo,mat); break;
+    }
+    default: {
+      const geo=new THREE.BoxGeometry(...def.size);
+      mesh=new THREE.Mesh(geo,mat);
+    }
+  }
+  mesh.castShadow=!ghost; mesh.receiveShadow=!ghost;
+  group.add(mesh);
+  if(def.shape==='box'||def.shape==='wedge'){
+    const edgeGeo=new THREE.EdgesGeometry(mesh.geometry);
+    const edges=new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({color:ghost?0xffffff:0x000000, transparent:true, opacity:ghost?0.5:0.2}));
+    group.add(edges);
+  }
+  return group;
+}
+
+// ── PLACED PARTS ─────────────────────────────────────────────────
+let placedParts=[];
+const GRID=0.5;
+function snapG(v){return Math.round(v/GRID)*GRID;}
+
+function placePart(def,x,y,z,yaw){
+  const mesh=makeVisualForPart(def,false);
+  mesh.position.set(x,y,z);
+  mesh.rotation.y=yaw;
+  scene.add(mesh);
+  const p={id:Date.now()+Math.random(), type:def.id, def, pos:{x,y,z}, yaw, mesh, body:null};
+  placedParts.push(p);
+  return p;
+}
+function removePartAt(idx){
+  scene.remove(placedParts[idx].mesh);
+  placedParts.splice(idx,1);
+}
+
+// ── RAYCAST PLACEMENT ────────────────────────────────────────────
+const raycaster=new THREE.Raycaster();
+const mouseNDC=new THREE.Vector2();
+let hoveredIdx=-1;
+function getPlacementPoint(clientX,clientY){
+  const rect=canvas.getBoundingClientRect();
+  mouseNDC.x=((clientX-rect.left)/rect.width)*2-1;
+  mouseNDC.y=-((clientY-rect.top)/rect.height)*2+1;
+  raycaster.setFromCamera(mouseNDC,camera);
+  const targets=[terrainMesh, ...placedParts.map(p=>p.mesh)];
+  const hits=raycaster.intersectObjects(targets,true);
+  if(!hits.length) return null;
+  const hit=hits[0];
+  let ownerIdx=-1;
+  for(let i=0;i<placedParts.length;i++){
+    if(placedParts[i].mesh===hit.object||placedParts[i].mesh.children.includes(hit.object)){ownerIdx=i;break;}
+  }
+  return {point:hit.point, normal:hit.face?hit.face.normal.clone().transformDirection(hit.object.matrixWorld):new THREE.Vector3(0,1,0), ownerIdx};
+}
+
+canvas.addEventListener('mousemove',e=>{
+  if(mode!=='build') return;
+  const res=getPlacementPoint(e.clientX,e.clientY);
+  hoveredIdx=res?res.ownerIdx:-1;
+  if(!selectedPart||!res){ if(ghostMesh) ghostMesh.visible=false; return; }
+  if(ghostMesh) ghostMesh.visible=true;
+  const gx=snapG(res.point.x+res.normal.x*0.5);
+  const gy=snapG(res.point.y+res.normal.y*0.5)+(selectedPart.size[1]/2||0.3);
+  const gz=snapG(res.point.z+res.normal.z*0.5);
+  if(ghostMesh){ ghostMesh.position.set(gx,gy,gz); ghostMesh.rotation.y=ghostYaw; }
+});
+
+canvas.addEventListener('click',e=>{
+  if(mode!=='build') return;
+  if(deleteMode){
+    const res=getPlacementPoint(e.clientX,e.clientY);
+    if(res&&res.ownerIdx>=0) removePartAt(res.ownerIdx);
+    return;
+  }
+  if(!selectedPart||!ghostMesh||!ghostMesh.visible) return;
+  const pos=ghostMesh.position;
+  const overlap=placedParts.some(p=>Math.hypot(p.pos.x-pos.x,p.pos.y-pos.y,p.pos.z-pos.z)<0.4);
+  if(overlap){showMsg('Too close to another part!',800);return;}
+  placePart(selectedPart,pos.x,pos.y,pos.z,ghostYaw);
+});
+
+document.getElementById('btn-rotL').onclick=()=>{ghostYaw-=Math.PI/4; if(ghostMesh)ghostMesh.rotation.y=ghostYaw;};
+document.getElementById('btn-rotR').onclick=()=>{ghostYaw+=Math.PI/4; if(ghostMesh)ghostMesh.rotation.y=ghostYaw;};
+
+// ── ORBIT CAMERA ─────────────────────────────────────────────────
+let camTarget=new THREE.Vector3(0,1,0);
+let camDist=12, camYaw=0.8, camPitch=0.5;
+let dragging=false, lastX=0, lastY=0;
+canvas.addEventListener('mousedown',e=>{ if(e.button===0 && mode==='build' && !selectedPart && !deleteMode){dragging=true;lastX=e.clientX;lastY=e.clientY;} else if(e.button===2){dragging=true;lastX=e.clientX;lastY=e.clientY;} });
+window.addEventListener('mouseup',()=>dragging=false);
+window.addEventListener('mousemove',e=>{
+  if(!dragging) return;
+  const dx=e.clientX-lastX, dy=e.clientY-lastY;
+  camYaw-=dx*0.006; camPitch=Math.max(0.1,Math.min(1.4,camPitch-dy*0.006));
+  lastX=e.clientX; lastY=e.clientY;
+});
+canvas.addEventListener('wheel',e=>{ e.preventDefault(); camDist=Math.max(3,Math.min(50,camDist+e.deltaY*0.02)); },{passive:false});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+function updateOrbitCamera(){
+  const x=camTarget.x+camDist*Math.sin(camYaw)*Math.cos(camPitch);
+  const y=camTarget.y+camDist*Math.sin(camPitch)+2;
+  const z=camTarget.z+camDist*Math.cos(camYaw)*Math.cos(camPitch);
+  camera.position.set(x,y,z);
+  camera.lookAt(camTarget);
+}
+
+// ── TEST / PHYSICS ───────────────────────────────────────────────
+let mode='build';
+let compoundBody=null;
+let keys={};
+window.addEventListener('keydown',e=>{keys[e.key]=true; if(e.key==='Escape'){ if(mode==='test') stopTest(); else {selectedPart=null;document.querySelectorAll('.part-btn').forEach(b=>b.classList.remove('active'));rebuildGhost();} }});
+window.addEventListener('keyup',e=>keys[e.key]=false);
+
+function startTest(){
+  if(!placedParts.length){showMsg('Place some parts first!',1500);return;}
+  mode='test';
+  document.getElementById('mode-badge').textContent='TEST DRIVE';
+  document.getElementById('mode-badge').className='badge-test';
+  document.getElementById('speedbox').style.display='block';
+  if(ghostMesh) ghostMesh.visible=false;
+  showMsg('WASD: Drive | Drag: Look | Esc: Build mode',3000);
+
+  createPhysicsWorld();
+  compoundBody=new CANNON.Body({mass: placedParts.reduce((s,p)=>s+p.def.mass,0), position:new CANNON.Vec3(0,0,0)});
+  placedParts.forEach(p=>{
+    let shape;
+    if(p.def.shape==='wheel'||p.def.shape==='cyl') shape=new CANNON.Cylinder(p.def.size[0]/ (p.def.shape==='wheel'?1:2),p.def.size[0]/(p.def.shape==='wheel'?1:2),p.def.size[1],10);
+    else if(p.def.shape==='sphere'||p.def.shape==='dome') shape=new CANNON.Sphere(p.def.size[0]/2);
+    else shape=new CANNON.Box(new CANNON.Vec3((p.def.size[0]||0.5)/2,(p.def.size[1]||0.5)/2,(p.def.size[2]||0.5)/2));
+    const q=new CANNON.Quaternion(); q.setFromEuler(0,p.yaw,0);
+    try{ compoundBody.addShape(shape, new CANNON.Vec3(p.pos.x,p.pos.y,p.pos.z), q); }catch(e){}
+  });
+  const avgX=placedParts.reduce((s,p)=>s+p.pos.x,0)/placedParts.length;
+  const avgZ=placedParts.reduce((s,p)=>s+p.pos.z,0)/placedParts.length;
+  compoundBody.position.set(avgX,terrainHeight(avgX,avgZ)+3,avgZ);
+  compoundBody.angularDamping=0.4;
+  compoundBody.linearDamping=0.15;
+  world.addBody(compoundBody);
+}
+
+function stopTest(){
+  mode='build';
+  document.getElementById('mode-badge').textContent='BUILD MODE';
+  document.getElementById('mode-badge').className='badge-build';
+  document.getElementById('speedbox').style.display='none';
+  world=null; compoundBody=null;
+  placedParts.forEach(p=>{ p.mesh.position.set(p.pos.x,p.pos.y,p.pos.z); p.mesh.rotation.set(0,p.yaw,0); });
+}
+
+function applyVehicleForces(){
+  if(!compoundBody) return;
+  const hasEngine=placedParts.some(p=>p.def.cat==='Power'&&p.type.includes('engine'));
+  const hasBooster=placedParts.some(p=>p.type.includes('booster'));
+  const hasRotor=placedParts.some(p=>p.type==='rotor'||p.type==='propeller');
+  const fwd=new CANNON.Vec3(0,0,-1);
+  compoundBody.quaternion.vmult(fwd,fwd);
+  if(keys['w']||keys['W']||keys['ArrowUp']){
+    if(hasEngine||hasBooster) compoundBody.applyForce(new CANNON.Vec3(fwd.x*42,fwd.y*42,fwd.z*42), compoundBody.position);
+    if(hasRotor) compoundBody.applyForce(new CANNON.Vec3(0,52,0), compoundBody.position);
+  }
+  if(keys['s']||keys['S']||keys['ArrowDown']){
+    if(hasEngine) compoundBody.applyForce(new CANNON.Vec3(-fwd.x*22,-fwd.y*22,-fwd.z*22), compoundBody.position);
+  }
+  if(keys['a']||keys['A']||keys['ArrowLeft']) compoundBody.angularVelocity.y+=0.06;
+  if(keys['d']||keys['D']||keys['ArrowRight']) compoundBody.angularVelocity.y-=0.06;
+  const v=compoundBody.velocity;
+  document.getElementById('spd').textContent=Math.round(Math.sqrt(v.x*v.x+v.z*v.z)*6);
+}
+
+function syncMeshesToPhysics(){
+  if(!compoundBody) return;
+  const pos=compoundBody.position;
+  const quat=compoundBody.quaternion;
+  const threeQuat=new THREE.Quaternion(quat.x,quat.y,quat.z,quat.w);
+  placedParts.forEach(p=>{
+    const localVec=new THREE.Vector3(p.pos.x,p.pos.y,p.pos.z);
+    localVec.applyQuaternion(threeQuat);
+    p.mesh.position.set(pos.x+localVec.x, pos.y+localVec.y, pos.z+localVec.z);
+    const partQuat=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,p.yaw,0));
+    partQuat.premultiply(threeQuat);
+    p.mesh.quaternion.copy(partQuat);
+  });
+  camTarget.set(pos.x,pos.y+1,pos.z);
+}
+
+// ── BUTTONS ──────────────────────────────────────────────────────
+document.getElementById('btn-test').onclick=()=>{ if(mode==='build') startTest(); };
+document.getElementById('btn-build').onclick=()=>{ if(mode==='test') stopTest(); };
+document.getElementById('btn-clear').onclick=()=>{
+  if(mode==='test') stopTest();
+  placedParts.forEach(p=>scene.remove(p.mesh));
+  placedParts=[];
+  showMsg('Cleared!',800);
+};
+document.getElementById('btn-save').onclick=async()=>{
+  if(!placedParts.length){showMsg('Nothing to save!',1000);return;}
+  const name=`Build ${Date.now()}`.slice(0,30);
+  const data=placedParts.map(p=>({type:p.type,x:p.pos.x,y:p.pos.y,z:p.pos.z,yaw:p.yaw}));
+  showMsg('Saving to Supabase...',1200);
+  const ok=await sbSave(name,data);
+  showMsg(ok?'✅ Saved to cloud!':'❌ Save failed — check table',2000);
+};
+document.getElementById('btn-load').onclick=async()=>{
+  showMsg('Loading saves...',1000);
+  const saves=await sbList();
+  const modal=document.getElementById('saves-modal');
+  const list=document.getElementById('saves-list');
+  list.innerHTML='';
+  if(!saves.length) list.innerHTML='<div style="color:#aaa;font-size:13px;">No saves yet.</div>';
+  saves.forEach(s=>{
+    const d=new Date(s.created_at).toLocaleDateString();
+    const row=document.createElement('div'); row.className='save-item';
+    row.innerHTML=`<span>${s.name}<br><small style="color:#aaa">${d} · ${s.parts.length} parts</small></span>`;
+    const loadBtn=document.createElement('button'); loadBtn.textContent='Load';
+    loadBtn.onclick=()=>{
+      if(mode==='test') stopTest();
+      placedParts.forEach(p=>scene.remove(p.mesh));
+      placedParts=[];
+      s.parts.forEach(p=>{
+        const def=PARTS.find(d=>d.id===p.type);
+        if(def) placePart(def,p.x,p.y,p.z,p.yaw||0);
+      });
+      modal.style.display='none';
+      showMsg(`Loaded "${s.name}"!`,1500);
+    };
+    const delBtn=document.createElement('button'); delBtn.textContent='Del';
+    delBtn.style.background='#333'; delBtn.style.marginLeft='5px';
+    delBtn.onclick=async()=>{await sbDelete(s.id);row.remove();};
+    row.appendChild(loadBtn); row.appendChild(delBtn);
+    list.appendChild(row);
+  });
+  modal.style.display='block';
+};
+document.getElementById('modal-close').onclick=()=>document.getElementById('saves-modal').style.display='none';
+
+// ── HUD ──────────────────────────────────────────────────────────
+function updateHUD(){
+  const hud=document.getElementById('hud');
+  if(mode==='build'){
+    hud.innerHTML=`Parts placed: ${placedParts.length}<br>Selected: ${selectedPart?selectedPart.name:'None'}<br>Click: Place/Delete | Drag: Orbit<br>Scroll: Zoom | Del key: Delete mode`;
+  } else {
+    hud.innerHTML=`W/↑: Forward | S/↓: Reverse<br>A/D ←/→: Turn<br>Esc: Back to build`;
+  }
+}
+function showMsg(txt,dur=2000){
+  const m=document.getElementById('msg');
+  m.textContent=txt; m.style.display='block';
+  clearTimeout(m._t); m._t=setTimeout(()=>m.style.display='none',dur);
+}
+window.addEventListener('keydown',e=>{
+  if((e.key==='Delete'||e.key==='Backspace')&&mode==='build'){
+    deleteMode=!deleteMode;
+    if(deleteMode&&ghostMesh) ghostMesh.visible=false;
+    showMsg(deleteMode?'Delete mode ON — click a part':'Delete mode OFF', 1200);
+  }
+});
+
+// ── LOOP ─────────────────────────────────────────────────────────
+const clock=new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),0.05);
+  waterMesh.position.y=WATER_LEVEL+Math.sin(clock.elapsedTime*0.6)*0.03;
+  if(mode==='test'&&world){
+    applyVehicleForces();
+    world.step(1/60,dt,3);
+    syncMeshesToPhysics();
+  }
+  updateOrbitCamera();
+  updateHUD();
+  renderer.render(scene,camera);
+}
+window.addEventListener('resize',()=>{
+  W=mainDiv.offsetWidth; H=mainDiv.offsetHeight;
+  camera.aspect=W/H; camera.updateProjectionMatrix();
+  renderer.setSize(W,H);
+});
+
+document.getElementById('loading').style.display='none';
+showMsg('🚀 Welcome! 50 parts ready — pick one and click the terrain.',3800);
+animate();
+</script>
+</body>
+</html>
